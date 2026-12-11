@@ -499,10 +499,11 @@ work already flagged as deferred in the sections above, not a numbered feature:
     [`docs/security.md`](security.md#input-and-storage-limits). The AI quota
     (10 per user, 40 total per day) and AI input limits moved to the
     [AI rework](plans/2026-11-06-ai-rework.md).
-  - ☐ **Follow-up, mongoose advisory:** three mongoose advisories are allowlisted in the CI
-    audit gate until **2026-12-20** (PR #82, [`docs/security.md`](security.md#dependency-audit)).
-    Bump mongoose to 9.12+ once Jest e2e works with MongoDB driver 7.8
-    (mongodb-memory-server#1026), or move e2e to a real Mongo container, then drop the entries.
+  - ☐ **Follow-up, mongoose advisory:** six advisories (four mongoose, two MongoDB
+    driver) are allowlisted in the CI audit gate until **2027-01-11**
+    ([`docs/security.md`](security.md#dependency-audit)). Bump mongoose to 9.13+ once
+    Jest e2e works with MongoDB driver 7.9+ (mongodb-memory-server#1026, re-verified
+    2026-12-11), or move e2e to a real Mongo container, then drop the entries.
   - ✅ **Phase 5, auth hardening:** `POST /auth/logout`, sockets ending at token expiry, per-account login throttle (10 per
     15 minutes), uniform login and register timing, 72-byte password
     cap, boot checks for unsafe `CORS_ORIGIN`, `WS_CORS_ORIGIN` and `JWT_SECRET` on
