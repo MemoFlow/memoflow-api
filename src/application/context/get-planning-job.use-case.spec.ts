@@ -8,6 +8,10 @@ class InMemoryPlanningJobRepository implements PlanningJobRepository {
     Promise.reject(new Error('not implemented'));
   claimPlanningRetry = (): Promise<PlanningJob | null> =>
     Promise.reject(new Error('not implemented'));
+  incrementToolCalls = (): Promise<PlanningJob | null> =>
+    Promise.reject(new Error('not implemented'));
+  refundToolCall = (): Promise<PlanningJob | null> =>
+    Promise.reject(new Error('not implemented'));
   constructor(private readonly jobs: PlanningJob[] = []) {}
 
   findById(id: string): Promise<PlanningJob | null> {

@@ -153,4 +153,18 @@ export interface PlanningJobRepository {
     id: string,
     retryCount: number,
   ): Promise<PlanningJob | null>;
+  /**
+   * Atomically counts one connector tool call against the job's budget:
+   * `$inc` on `tool_calls`, only while the job is `gathering` and
+   * `tool_calls < max`. Returns the updated job, or `null` when the job is
+   * missing, no longer gathering, or the budget is spent (the caller tells
+   * these apart by having read the job first).
+   */
+  incrementToolCalls(id: string, max: number): Promise<PlanningJob | null>;
+  /**
+   * Gives one tool-call budget unit back (`$inc -1`, only while
+   * `tool_calls > 0`) — used when a call failed upstream before the provider
+   * could have acted. No-op (`null`) when already 0 or the job is missing.
+   */
+  refundToolCall(id: string): Promise<PlanningJob | null>;
 }

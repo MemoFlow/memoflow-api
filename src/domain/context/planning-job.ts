@@ -61,6 +61,9 @@ export class PlanningJob {
   planningRetryCount: number;
   /** When the scheduled retry is due; null when none is pending. */
   nextRetryAt: Date | null;
+  /** Connector tool calls the context engine has made for this job through
+   * the API tool gateway (0 until the first). */
+  toolCalls: number;
 
   constructor(props: {
     id: string;
@@ -82,6 +85,7 @@ export class PlanningJob {
     dataChunks?: AccumulatedDataChunk[];
     planningRetryCount?: number;
     nextRetryAt?: Date | null;
+    toolCalls?: number;
   }) {
     this.id = props.id;
     this.userId = props.userId;
@@ -102,5 +106,6 @@ export class PlanningJob {
     this.dataChunks = props.dataChunks ?? [];
     this.planningRetryCount = props.planningRetryCount ?? 0;
     this.nextRetryAt = props.nextRetryAt ?? null;
+    this.toolCalls = props.toolCalls ?? 0;
   }
 }

@@ -571,3 +571,105 @@ describe('PlanningJobMongooseRepository terminal writes', () => {
     );
   });
 });
+
+describe('PlanningJobMongooseRepository incrementToolCalls', () => {
+  it('atomically $incs tool_calls, guarded on gathering status and the budget', async () => {
+    const doc = fakeDoc({ status: JobStatus.Gathering, tool_calls: 3 });
+    const findOneAndUpdate = jest
+      .fn()
+      .mockReturnValue({ exec: jest.fn().mockResolvedValue(doc) });
+    const repository = new PlanningJobMongooseRepository({
+      findOneAndUpdate,
+    } as any);
+
+    const job = await repository.incrementToolCalls(
+      '507f1f77bcf86cd799439011',
+      50,
+    );
+
+    expect(findOneAndUpdate).toHaveBeenCalledWith(
+      {
+        _id: '507f1f77bcf86cd799439011',
+        status: JobStatus.Gathering,
+        $or: [{ tool_calls: { $lt: 50 } }, { tool_calls: { $exists: false } }],
+      },
+      { $inc: { tool_calls: 1 } },
+      { new: true },
+    );
+    expect(job?.toolCalls).toBe(3);
+  });
+
+  it('returns null when the budget is spent or the job is not gathering', async () => {
+    const findOneAndUpdate = jest
+      .fn()
+      .mockReturnValue({ exec: jest.fn().mockResolvedValue(null) });
+    const repository = new PlanningJobMongooseRepository({
+      findOneAndUpdate,
+    } as any);
+
+    await expect(
+      repository.incrementToolCalls('507f1f77bcf86cd799439011', 50),
+    ).resolves.toBeNull();
+  });
+
+  it('maps a CastError (malformed id) to null', async () => {
+    const findOneAndUpdate = jest.fn().mockReturnValue({
+      exec: jest.fn().mockRejectedValue(castError()),
+    });
+    const repository = new PlanningJobMongooseRepository({
+      findOneAndUpdate,
+    } as any);
+
+    await expect(
+      repository.incrementToolCalls('not-an-id', 50),
+    ).resolves.toBeNull();
+  });
+
+  it('defaults toolCalls to 0 for documents created before the field existed', async () => {
+    const doc = fakeDoc({ status: JobStatus.Gathering });
+    const repository = new PlanningJobMongooseRepository({
+      findById: jest
+        .fn()
+        .mockReturnValue({ exec: jest.fn().mockResolvedValue(doc) }),
+    } as any);
+
+    const job = await repository.findById('507f1f77bcf86cd799439011');
+
+    expect(job?.toolCalls).toBe(0);
+  });
+});
+
+describe('PlanningJobMongooseRepository refundToolCall', () => {
+  it('$decs tool_calls, guarded on tool_calls > 0', async () => {
+    const doc = fakeDoc({ status: JobStatus.Gathering, tool_calls: 1 });
+    const findOneAndUpdate = jest
+      .fn()
+      .mockReturnValue({ exec: jest.fn().mockResolvedValue(doc) });
+    const repository = new PlanningJobMongooseRepository({
+      findOneAndUpdate,
+    } as any);
+
+    const job = await repository.refundToolCall('507f1f77bcf86cd799439011');
+
+    expect(findOneAndUpdate).toHaveBeenCalledWith(
+      { _id: '507f1f77bcf86cd799439011', tool_calls: { $gt: 0 } },
+      { $inc: { tool_calls: -1 } },
+      { new: true },
+    );
+    expect(job?.toolCalls).toBe(1);
+  });
+
+  it('returns null at zero or for a malformed id', async () => {
+    const findOneAndUpdate = jest
+      .fn()
+      .mockReturnValueOnce({ exec: jest.fn().mockResolvedValue(null) })
+      .mockReturnValueOnce({
+        exec: jest.fn().mockRejectedValue(castError()),
+      });
+    const repository = new PlanningJobMongooseRepository({
+      findOneAndUpdate,
+    } as any);
+    await expect(repository.refundToolCall('a')).resolves.toBeNull();
+    await expect(repository.refundToolCall('b')).resolves.toBeNull();
+  });
+});

@@ -278,6 +278,7 @@ mongo: MongoDB (specialist — Mongoose) {
     created_at: date
     started_at: date
     finished_at: date
+    tool_calls: "number (CE tool-gateway calls, default 0)"
     chunk_sequences: "number[] (RabbitMQ transport idempotency guard, [] otherwise)"
     data_chunks: "object[] (RabbitMQ transport: sequence, provider, content, token_estimate)"
   }
