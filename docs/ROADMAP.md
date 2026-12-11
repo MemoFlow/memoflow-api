@@ -466,6 +466,15 @@ work already flagged as deferred in the sections above, not a numbered feature:
   push wherever `RABBITMQ_URL` is unset — still every environment other than `development`.
   Outstanding: provisioning `RABBITMQ_URL` for staging/production before their
   first deploys.
+- **CE tool gateway — ◐ code + docs done and reviewed (PR to `development`), live n8n switch-over pending**
+  (`docs/plans/2026-12-11-ce-tool-gateway.md`, task state in its `.tasks.json`): the API
+  runs connector tool calls via Composio behind internal service-key endpoints
+  (`docs/contracts/context-engine.md` §7); n8n keeps orchestrating over RabbitMQ but drops
+  its own Composio credentials. Outstanding:
+  - Set `CONTEXT_ENGINE_SERVICE_KEY` on dev Render and in n8n.
+  - The n8n team rewires its agent tools to the gateway endpoints.
+  - Verify at runtime whether Composio emits the `readOnlyHint` tags the read-only policy
+    consults (the slug write-verb rule applies regardless).
 - **`OPENROUTER_API_KEY` is not confirmed set on `development`** (last recorded unset) —
   unset, the AI suggestion endpoint returns 503 ("AI not configured") and the
   planning-job LLM planner stays on `StubLlmPlanner` ("(stub plan)") on the deployed dev

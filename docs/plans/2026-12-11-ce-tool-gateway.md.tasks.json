@@ -1,0 +1,57 @@
+{
+  "planPath": "docs/plans/2026-12-11-ce-tool-gateway.md",
+  "tasks": [
+    {
+      "id": 1,
+      "subject": "Task 1: Domain tool-gateway port + read-only policy + Composio tool gateway",
+      "blockedBy": [],
+      "description": "**Goal:** Add ConnectorToolGateway port (listTools/executeTool, domain-only types) and ComposioToolGateway infra impl reusing a shared lazy Composio client (getRawComposioTools/tools.execute); timeout + byte-capped output.\n**Acceptance Criteria:** Read-only policy: keep a tool only if SDK metadata marks it read-only (when available) AND its slug has no write verb (CREATE/UPDATE/DELETE/ADD/REMOVE/ARCHIVE/MOVE/SEND/POST/MERGE/...); no hand-invented slug allowlist. Specs with mocked client.\n**Verify:** npm run lint && npm run build && npm test\n```json:metadata\n{\"verifyCommand\": \"npm run lint && npm run build && npm test\", \"modelTier\": \"standard\"}\n```",
+      "status": "completed"
+    },
+    {
+      "id": 2,
+      "subject": "Task 2: planning_jobs.tool_calls + incrementToolCalls repo method",
+      "blockedBy": [],
+      "description": "**Goal:** Add tool_calls (default 0) to planning_jobs (schema doc first) and atomic PlanningJobRepository.incrementToolCalls(id,max) guarded on status gathering and tool_calls<max.\n**Acceptance Criteria:** Returns updated job or null; mongoose repo spec covers budget + status guard; docs/database-schema.md updated.\n**Verify:** npm run lint && npm run build && npm test\n```json:metadata\n{\"verifyCommand\": \"npm run lint && npm run build && npm test\", \"modelTier\": \"standard\"}\n```",
+      "status": "completed"
+    },
+    {
+      "id": 3,
+      "subject": "Task 3: ListJobTools + ExecuteJobTool use-cases",
+      "blockedBy": [
+        1,
+        2
+      ],
+      "description": "**Goal:** Use-cases validating job gathering, connector requested+active for job owner, tool allowed, budget; execute via port; audit entry.\n**Acceptance Criteria:** 409 not gathering, 404 unknown job, 403 connector/tool not allowed, 429 budget, 502/504 upstream; unit specs for each.\n**Verify:** npm run lint && npm run build && npm test\n```json:metadata\n{\"verifyCommand\": \"npm run lint && npm run build && npm test\", \"modelTier\": \"standard\"}\n```",
+      "status": "completed"
+    },
+    {
+      "id": 4,
+      "subject": "Task 4: Internal controller + service-key guard + config + wiring + e2e",
+      "blockedBy": [
+        3
+      ],
+      "description": "**Goal:** GET /internal/context/jobs/:jobId/tools, POST .../tools/execute with DTO; ContextEngineServiceGuard (Bearer CONTEXT_ENGINE_SERVICE_KEY, timing-safe, 503 unset); env vars CE_TOOL_CALL_MAX_PER_JOB/CE_TOOL_RESULT_MAX_BYTES/CE_TOOL_TIMEOUT_MS; hidden from public Swagger; throttled.\n**Acceptance Criteria:** Guard specs; e2e with stubbed gateway; JWT-only call rejected; .env.example updated.\n**Verify:** npm run lint && npm run build && npm test && npm run test:e2e\n```json:metadata\n{\"verifyCommand\": \"npm run lint && npm run build && npm test && npm run test:e2e\", \"modelTier\": \"standard\"}\n```",
+      "status": "completed"
+    },
+    {
+      "id": 5,
+      "subject": "Task 5: Docs \u2014 contract \u00a77, README env, ROADMAP",
+      "blockedBy": [
+        4
+      ],
+      "description": "**Goal:** docs-maintainer: contract \u00a77 tool gateway + \u00a72/\u00a75 note n8n no longer holds Composio creds; README env table; ROADMAP status; n8n + FE change notes.\n**Acceptance Criteria:** Docs match code; schema_version stays 1.\n**Verify:** git diff --stat docs README.md\n```json:metadata\n{\"verifyCommand\": \"git diff --stat docs README.md\", \"modelTier\": \"standard\"}\n```",
+      "status": "completed"
+    },
+    {
+      "id": 6,
+      "subject": "Task 6: Review + commit + PR",
+      "blockedBy": [
+        5
+      ],
+      "description": "**Goal:** code-reviewer + api-reviewer APPROVE, record gate hash, /commit, open PR to development.\n**Acceptance Criteria:** Reviewers APPROVE; PR open.\n**Verify:** gh pr view\n```json:metadata\n{\"verifyCommand\": \"gh pr view\", \"modelTier\": \"standard\"}\n```",
+      "status": "in_progress"
+    }
+  ],
+  "lastUpdated": "2026-12-11T11:23:27.877557+00:00"
+}

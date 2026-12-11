@@ -11,12 +11,18 @@
 > `RABBITMQ_URL`: unset keeps the legacy synchronous `ContextEngineHttpClient`/stub path
 > active, so no broker is required to boot. Staging and production still need their own
 > `RABBITMQ_URL` provisioned before their first deploys.
+> **Tool gateway (code merged on `feature/ce-tool-gateway`, live switch-over pending):**
+> the CE no longer holds Composio credentials or resolves MCP itself; every connector
+> tool call goes through the API's internal HTTP endpoints (§7). `composio_account_id`
+> in requests is now informational. The RabbitMQ wire contract is unchanged
+> (`schema_version` stays 1).
 > **Audience:** the context-engine (n8n) team and the MemoFlow frontend team.
 > **Machine-readable schemas:** [`context-request.schema.json`](./context-request.schema.json),
 > [`context-result.schema.json`](./context-result.schema.json).
 
 MemoFlow's planning pipeline gathers connector context for a job through an **external
-context engine** (an n8n environment that drives per-connector MCP agents). Because real
+context engine** (an n8n environment that drives per-connector agents; their tool calls
+run through the API's tool gateway, §7). Because real
 MCP gathering far exceeds a synchronous HTTP timeout, the API↔CE hop is **asynchronous
 over RabbitMQ in both directions**, correlated by `job_id`.
 
@@ -95,9 +101,10 @@ Body validated by [`context-request.schema.json`](./context-request.schema.json)
 - `connectors[]` is never empty: a job with no active connectors skips the context engine
   and plans directly from the user's own sections, so no request is published for it.
 - `connectors[]` mirrors the API's `ConnectorMcpReference`
-  (`src/domain/connectors/connector-gateway.port.ts`). `mcp_url` is **always `null`** —
-  the CE resolves the live MCP from `provider` + `composio_account_id` using its own
-  Composio credentials. Only **active** connections are sent.
+  (`src/domain/connectors/connector-gateway.port.ts`). `mcp_url` is **always `null`**.
+  `composio_account_id` is **informational**: the CE does not resolve an MCP server and
+  holds no Composio credentials — it lists and runs tools through the API (§7), which
+  looks up the connection itself. Only **active** connections are sent.
 - **Idempotency:** `job_id` is the dedupe key. A re-published request for a job already
   in flight (BullMQ retry, redelivery) MUST NOT trigger a second gather — the CE keys work
   by `job_id`.
@@ -159,7 +166,8 @@ pending ── publish request ──▶ gathering ── terminal `completed` �
 
 **Context-engine (n8n) team implements:**
 - Consume `ctx.gather.requests` (RabbitMQ trigger), keyed/deduped by `job_id`.
-- Gather context via the MCP agents (resolving MCP from `provider` + `composio_account_id`).
+- Gather context by driving its agents, whose tools are the API's tool gateway (§7) —
+  no Composio credentials, no direct MCP access.
 - Publish ordered `data` chunks then a terminal `status` chunk to `ctx.gather.results`,
   echoing `job_id`/`user_id`, per [`context-result.schema.json`](./context-result.schema.json).
 - `nack`→DLQ on unrecoverable errors; keep processing idempotent.
@@ -184,6 +192,105 @@ pending ── publish request ──▶ gathering ── terminal `completed` �
 
 - `schema_version` is `1`; changes within v1 are **additive only** (new optional fields).
   A breaking change bumps the version and the routing keys (`ctx.gather.request.v2`).
-- **Non-goals:** this contract does not cover the CE's internal MCP orchestration, the
+- **Non-goals:** this contract does not cover the CE's internal agent orchestration, the
   LLM planner (OpenRouter, see `ARCHITECTURE.md`), or the frontend contract (the existing REST
   + WebSocket surface, Swagger `/docs`).
+
+## §7 Tool gateway (CE → API, HTTP)
+
+The CE keeps consuming `ctx.gather.requests` and orchestrating its agent, but every
+connector tool call is an HTTP call to the API, which runs it through Composio. The
+endpoints are internal (hidden from Swagger, own throttle bucket of 120 req/min) and are
+not part of the frontend surface.
+
+| Method + path | Purpose |
+| --- | --- |
+| `GET /internal/context/jobs/:jobId/tools` | tool schemas the agent may use for this job |
+| `POST /internal/context/jobs/:jobId/tools/execute` | run one tool; body `{ "provider", "tool", "arguments" }` |
+
+**Auth:** `Authorization: Bearer <CONTEXT_ENGINE_SERVICE_KEY>` (min 32 chars, compared in
+constant time). The configured key is trimmed; a blank or whitespace-only value counts as
+unset. Key unset on the API: **503** (endpoints closed). Missing or wrong key:
+**401**. A user JWT is not accepted.
+
+**`GET .../tools`** returns a JSON array. It covers the job's requested connectors that the
+job owner has an **active** connection for, limited to read-only tools:
+
+```json
+[ { "name": "GITHUB_GET_A_REPOSITORY", "description": "...", "provider": "github",
+    "inputSchema": { "type": "object", "properties": { "owner": {}, "repo": {} } } } ]
+```
+
+**`POST .../tools/execute`** body: `provider` (`trello` | `notion` | `github`, as in the
+request's `connectors[]`), `tool` (a `name` from the list, 1-200 chars), `arguments`
+(object, per the tool's `inputSchema`). Reply is `200`:
+
+```json
+{ "successful": true, "data": "{\"...\":\"...\"}", "truncated": false }
+```
+
+`data` is the provider output serialized as JSON text. When `truncated` is `true`, `data`
+is cut at the byte cap and is generally **not valid JSON**; do not parse it, treat it as
+partial text. `arguments` larger than 16 KB as JSON are rejected with **400**. When the provider reports the call
+unsuccessful, the reply is still `200` with `successful: false`, `data: ""` and an `error`
+string (max 1000 chars); the agent may adapt or skip.
+
+**Read-only policy.** Gathering must never write to a user's account. A tool is listed and
+runnable only if (a) its slug starts with the provider (`GITHUB_...`), (b) the first token
+after the prefix is a read verb (`GET`, `LIST`, `SEARCH`, `FIND`, `FETCH`, `RETRIEVE`,
+`READ`, `QUERY`, `LOOKUP`, `DESCRIBE`, `COUNT`, `CHECK`) and no `_`-separated token is a
+write verb (`CREATE`, `UPDATE`, `DELETE`, `ADD`, `REMOVE`, `MOVE`, `SEND`, `POST`,
+`MERGE`, `COMMENT`, ... — both lists live in `src/domain/connectors/connector-tool-policy.ts`),
+and (c) when Composio's tool tags carry a hint, it is not an explicit non-read-only one
+(`destructiveHint` or `readOnlyHint:false`). The slug rule is conservative: a read tool
+with a write verb in its name is dropped, and a name that merely starts like a read, such
+as `GITHUB_CHECK_RUN_CREATE`, is rejected by the write-verb check.
+
+On every execute the API also looks up the tool's metadata by slug in Composio and
+enforces the tag hint (rule c). This fails closed: a tool Composio reports as not found
+(HTTP 404, directly or as the cause of the SDK's not-found wrapper) answers **403** and is refunded. Any other lookup failure,
+or a lookup timeout (a transient Composio outage, for example), answers **502** and is
+refunded; the lookup never answers 504, which is reserved for execute.
+
+**Limits**
+
+| Limit | Setting | Default | Behavior |
+| --- | --- | --- | --- |
+| Tool calls per job | `CE_TOOL_CALL_MAX_PER_JOB` | `50` | the next call answers 429; counted atomically in `planning_jobs.tool_calls`. Use-case pre-check rejections (403 before any gateway call) do not consume budget; a 502 or a gateway-side 403 (policy or tool not found) refunds the unit, an execute 504 or a 500 does not (the provider may have executed) |
+| Output size | `CE_TOOL_RESULT_MAX_BYTES` | `20000` | `data` is cut to this many bytes and `truncated: true` is set |
+| Call duration | `CE_TOOL_TIMEOUT_MS` | `20000` | a slower execute answers 504 (the metadata lookup shares the deadline but answers 502) |
+
+**Errors** (uniform `HttpExceptionFilter` shape) and what the CE should do:
+
+| Status | Meaning | n8n should |
+| --- | --- | --- |
+| 404 | unknown `jobId` | stop work for that job |
+| 409 | the job is not `gathering` (finished, failed or timed out) | stop; publish nothing more |
+| 400 | invalid body, for example `arguments` over 16 KB as JSON | fix the arguments; do not retry the same input |
+| 403 | connector not requested by the job or not actively connected, or the tool is not allowed (including a tool Composio does not know; refunded when raised by the gateway) | tell the agent that tool is unavailable; do not retry |
+| 429 | tool budget for the job is used up | finish with what was gathered and emit the terminal `completed` |
+| 502 | provider/Composio failed the execute, the metadata lookup (error or timeout) or the tool list, the Composio client could not initialise (for example a missing `COMPOSIO_API_KEY`), or the tool output was unserializable (budget unit refunded) | skip that tool; the agent may continue |
+| 504 | the execute call timed out (reserved for execute; not refunded: the provider may have run it) | skip that tool; the agent may continue |
+| 500 | unexpected internal error (audited as `internal_error`, not refunded) | skip that tool; do not loop on it |
+| 401 / 503 | bad or missing key / gateway not configured | fix configuration; not a per-job condition |
+
+**Audit.** Every call that reaches the gateway is recorded as `context.tool_executed`
+(`audit_logs`, actor `context-engine`, `user_id` null) with `jobId`, `targetUserId`
+(the job owner), `provider`, `tool` and `outcome` (`ok`, `tool_error`, `timeout`,
+`upstream_error`, `not_allowed`, `internal_error`). **Arguments and output are never stored.**
+Use-case pre-check rejections (403 before any gateway call) are not audited. Logs carry
+only the error class and status code, never provider error messages, arguments or output.
+
+### Migration notes for the n8n team
+
+1. Remove the Composio credentials and MCP client nodes from the CE workflows.
+2. At job start, `GET .../tools` and register the returned schemas as the agent's tools.
+3. On each tool invocation, `POST .../tools/execute`; both calls send the bearer key,
+   stored as an n8n credential. Configure the API base URL per environment.
+4. Handle the error codes above (409 stop, 429 finish, 403/502/504/500 skip the tool, 400 fix the arguments and never
+   retry the same input).
+5. Unchanged: consuming `ctx.gather.requests`, `job_id` dedupe, publishing `data` chunks
+   and one terminal `status` chunk to `ctx.gather.results`, nack to DLQ.
+6. The frontend needs no change. Optionally emit non-terminal `status` progress messages
+   per tool call (for example "Reading Trello boards..."); they already reach the browser
+   through the existing relay (and must stay safe for users to read, see §4).

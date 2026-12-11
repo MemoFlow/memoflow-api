@@ -220,6 +220,19 @@ durable source of truth. `GET /planning-jobs/:id` stays available as the REST
 fallback for clients without a live WebSocket connection. Full request/response and
 event shapes are in Swagger (`/docs`).
 
+### Internal: context-engine tool gateway
+
+Not for end users and not in Swagger. The context engine (n8n) runs every connector tool
+call through these endpoints, and the API executes them via Composio, so n8n holds no
+Composio credentials. Auth is `Authorization: Bearer <CONTEXT_ENGINE_SERVICE_KEY>` (a user
+JWT is rejected; 503 while the key is unset). Only read-only tools are exposed, and the
+job must be `gathering`. Contract: [`docs/contracts/context-engine.md`](docs/contracts/context-engine.md) §7.
+
+| Endpoint | What it does |
+| --- | --- |
+| `GET /internal/context/jobs/:jobId/tools` | lists the read-only tools for the job's active connectors |
+| `POST /internal/context/jobs/:jobId/tools/execute` | runs one tool: `{ provider, tool, arguments }` |
+
 ## Environment variables
 
 Beyond the database connection vars, auth requires:
@@ -237,13 +250,17 @@ Beyond the database connection vars, auth requires:
 | `THROTTLE_LIMIT` | no | `100` | max requests per window under the global rate limit |
 | `CORS_ORIGIN` | no | `*` | frontend origin allowed for cross-origin REST API requests; `*` is dev-only — boot fails on staging/production if it is `*` or blank |
 | `WS_CORS_ORIGIN` | no | `*` | frontend origin allowed to open the planning WebSocket; `*` is dev-only — boot fails on staging/production if it is `*` or blank |
-| `COMPOSIO_API_KEY` | yes | — | authenticates this API to Composio (the OAuth vault + MCP host for connectors) |
+| `COMPOSIO_API_KEY` | yes | — | authenticates this API to Composio (the OAuth vault for connectors; also runs the context engine's tool calls) |
 | `COMPOSIO_BASE_URL` | no | — | override the Composio API base URL (defaults to Composio's hosted endpoint) |
 | `COMPOSIO_AUTH_CONFIG_IDS` | yes | — | comma-separated `provider:authConfigId` map, e.g. `trello:ac_...,notion:ac_...` |
 | `COMPOSIO_WEBHOOK_SECRET` | yes | — | HMAC secret used to verify `POST /connectors/webhook` signatures from Composio |
 | `CONTEXT_ENGINE_URL` | no | — | base URL of the external context engine; unset keeps the planning worker on the built-in stub context-gatherer |
 | `CONTEXT_ENGINE_API_KEY` | no | — | sent as `Authorization: Bearer <key>` on context-engine requests, when set |
 | `CONTEXT_ENGINE_TIMEOUT_MS` | no | `10000` | aborts the context-engine POST after this many ms, failing the planning job fast instead of hanging |
+| `CONTEXT_ENGINE_SERVICE_KEY` | no | — | min 32 chars; trimmed, blank counts as unset; bearer key the context engine sends to the internal tool-gateway endpoints (`/internal/context/jobs/:jobId/tools`); unset keeps them closed (503) |
+| `CE_TOOL_CALL_MAX_PER_JOB` | no | `50` | max connector tool calls per planning job; the next one answers 429 |
+| `CE_TOOL_RESULT_MAX_BYTES` | no | `20000` | one tool call's output is cut to this many bytes (reply carries `truncated: true`) |
+| `CE_TOOL_TIMEOUT_MS` | no | `20000` | a tool call slower than this answers 504 |
 | `RABBITMQ_URL` | no | — | `amqp://`/`amqps://` broker URL; unset keeps the legacy synchronous `ContextEngineHttpClient`/stub gather path (`CONTEXT_ENGINE_URL` above); set to switch planning jobs onto the async RabbitMQ transport (`docs/contracts/context-engine.md`) |
 | `CONTEXT_GATHER_TIMEOUT_MS` | no | `120000` | only meaningful when `RABBITMQ_URL` is set — fails a job stuck in `gathering` past this many ms with `error_code: CONTEXT_ENGINE_TIMEOUT` |
 | `OPENROUTER_API_KEY` | no | — | powers AI suggestion generation and the planning-job LLM planner via OpenRouter; unset keeps both on their null/stub fallbacks (suggestions endpoint returns 503, planning jobs keep using `StubLlmPlanner`). With the default free model, upstream providers may log prompts, which is why AI needs recorded user consent (below) |
