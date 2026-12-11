@@ -735,3 +735,27 @@ describe('env.validation AI quota and cache settings', () => {
     expect(() => validate(baseConfig(overrides))).toThrow();
   });
 });
+
+describe('CONTEXT_ENGINE_SERVICE_KEY', () => {
+  const key = 'k'.repeat(32);
+
+  it('is optional; blank or whitespace counts as unset', () => {
+    expect(validate(baseConfig()).CONTEXT_ENGINE_SERVICE_KEY).toBeUndefined();
+    expect(
+      validate(baseConfig({ CONTEXT_ENGINE_SERVICE_KEY: '  ' }))
+        .CONTEXT_ENGINE_SERVICE_KEY,
+    ).toBeUndefined();
+  });
+
+  it('is trimmed, and must be at least 32 chars after trimming', () => {
+    expect(
+      validate(baseConfig({ CONTEXT_ENGINE_SERVICE_KEY: ` ${key}\n` }))
+        .CONTEXT_ENGINE_SERVICE_KEY,
+    ).toBe(key);
+    expect(() =>
+      validate(
+        baseConfig({ CONTEXT_ENGINE_SERVICE_KEY: ` ${'k'.repeat(31)} ` }),
+      ),
+    ).toThrow();
+  });
+});

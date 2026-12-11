@@ -7,6 +7,9 @@ import { RevokeConnectionUseCase } from './application/connectors/revoke-connect
 import { SyncConnectionStatusUseCase } from './application/connectors/sync-connection-status.use-case';
 import { CONNECTOR_CONNECTION_REPOSITORY } from './domain/connectors/connector-connection.repository';
 import { CONNECTOR_GATEWAY } from './domain/connectors/connector-gateway.port';
+import { CONNECTOR_TOOL_GATEWAY } from './domain/connectors/connector-tool-gateway.port';
+import { ComposioClientProvider } from './infrastructure/connectors/composio-client.provider';
+import { ComposioToolGateway } from './infrastructure/connectors/composio-tool.gateway';
 import { ComposioGateway } from './infrastructure/connectors/composio.gateway';
 import { ConnectorConnectionOrmEntity } from './infrastructure/persistence/connectors/connector-connection.orm-entity';
 import { ConnectorConnectionTypeOrmRepository } from './infrastructure/persistence/connectors/connector-connection.typeorm.repository';
@@ -32,13 +35,19 @@ import { UsersModule } from './users.module';
       provide: CONNECTOR_CONNECTION_REPOSITORY,
       useClass: ConnectorConnectionTypeOrmRepository,
     },
+    ComposioClientProvider,
     { provide: CONNECTOR_GATEWAY, useClass: ComposioGateway },
+    { provide: CONNECTOR_TOOL_GATEWAY, useClass: ComposioToolGateway },
     InitiateConnectionUseCase,
     ListConnectionsUseCase,
     GetConnectionUseCase,
     RevokeConnectionUseCase,
     SyncConnectionStatusUseCase,
   ],
-  exports: [CONNECTOR_CONNECTION_REPOSITORY, CONNECTOR_GATEWAY],
+  exports: [
+    CONNECTOR_CONNECTION_REPOSITORY,
+    CONNECTOR_GATEWAY,
+    CONNECTOR_TOOL_GATEWAY,
+  ],
 })
 export class ConnectorsModule {}
