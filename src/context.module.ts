@@ -5,6 +5,9 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { JwtModule, JwtModuleOptions } from '@nestjs/jwt';
 import { MongooseModule } from '@nestjs/mongoose';
 import type { Queue } from 'bullmq';
+import { ExecuteJobToolUseCase } from './application/context/execute-job-tool.use-case';
+import { ListJobToolsUseCase } from './application/context/list-job-tools.use-case';
+import { CE_TOOL_CALL_MAX_PER_JOB } from './application/context/tool-call-max-per-job.token';
 import { GetPlanningJobUseCase } from './application/context/get-planning-job.use-case';
 import { AI_MAX_INPUT_CHARS } from './application/ai/max-input-chars.token';
 import {
@@ -65,6 +68,8 @@ import { GatherTimeoutProcessor } from './infrastructure/queue/context/gather-ti
 import { GATHER_TIMEOUT_QUEUE_NAME } from './infrastructure/queue/context/bullmq-gather-timeout.scheduler';
 import { PlanningProcessor } from './infrastructure/queue/context/planning.processor';
 import { QueueModule } from './infrastructure/queue/context/queue.module';
+import { ContextEngineServiceGuard } from './presentation/context/context-engine-service.guard';
+import { ContextEngineToolsController } from './presentation/context/context-engine-tools.controller';
 import { PlanningJobsController } from './presentation/context/planning-jobs.controller';
 import { PlanningGateway } from './presentation/context/planning.gateway';
 import { UsersModule } from './users.module';
@@ -103,6 +108,14 @@ export function llmPlannerFactory(
   return config.get<string>('OPENROUTER_API_KEY')
     ? new GatewayLlmPlanner(gateway, quota)
     : new StubLlmPlanner();
+}
+
+/** Resolves `CE_TOOL_CALL_MAX_PER_JOB` (per-job tool-call budget). Exported
+ * for a direct unit test. */
+export function ceToolCallMaxPerJobFactory(config: ConfigService): number {
+  // The default (50) lives in env.validation.ts only; getOrThrow fails loudly
+  // if it ever goes missing instead of silently using a second default.
+  return config.getOrThrow<number>('CE_TOOL_CALL_MAX_PER_JOB');
 }
 
 /** Resolves `CONTEXT_GATHER_TIMEOUT_MS`, defaulting like every other
@@ -199,7 +212,7 @@ export function contextResultsConsumerFactory(
       }),
     }),
   ],
-  controllers: [PlanningJobsController],
+  controllers: [PlanningJobsController, ContextEngineToolsController],
   providers: [
     {
       provide: PLANNING_JOB_REPOSITORY,
@@ -221,6 +234,14 @@ export function contextResultsConsumerFactory(
       inject: [ConfigService],
       useFactory: aiMaxInputCharsFactory,
     },
+    {
+      provide: CE_TOOL_CALL_MAX_PER_JOB,
+      inject: [ConfigService],
+      useFactory: ceToolCallMaxPerJobFactory,
+    },
+    ContextEngineServiceGuard,
+    ListJobToolsUseCase,
+    ExecuteJobToolUseCase,
     {
       provide: GATHER_TIMEOUT_MS,
       inject: [ConfigService],
