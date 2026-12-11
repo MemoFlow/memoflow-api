@@ -110,6 +110,21 @@ services:
       - key: RABBITMQ_URL
         sync: false
 
+      # Shared secret n8n sends as "Authorization: Bearer <key>" to the
+      # internal connector tool endpoints — optional, min 32 chars. Set
+      # manually in the Render dashboard to the SAME value n8n holds (so no
+      # generateValue). When unset those endpoints answer 503; boot is
+      # unaffected. The CE_TOOL_* limits below are plain literals that mirror
+      # the code defaults; override here if a tier needs different limits.
+      - key: CONTEXT_ENGINE_SERVICE_KEY
+        sync: false
+      - key: CE_TOOL_CALL_MAX_PER_JOB
+        value: "50"
+      - key: CE_TOOL_RESULT_MAX_BYTES
+        value: "20000"
+      - key: CE_TOOL_TIMEOUT_MS
+        value: "20000"
+
       # Postgres is external (Neon free tier) — set manually in the Render
       # dashboard, not derived from a Render-managed database. Neon is
       # TLS-only, so POSTGRES_SSL is a plain (non-secret) literal, mirroring
