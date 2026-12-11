@@ -6,7 +6,10 @@
   "private": true,
   "license": "UNLICENSED",
   "overrides": {
-    "multer": "2.5.0"
+    "multer": "2.5.0",
+    "cross-spawn": "^7.1.2",
+    "engine.io": "^6.6.13",
+    "ws": "^8.23.2"
   },
   "scripts": {
     "build": "nest build",
