@@ -220,6 +220,46 @@ export class PlanningJobMongooseRepository implements PlanningJobRepository {
     return claimed ? this.toDomain(claimed) : null;
   }
 
+  async incrementToolCalls(
+    id: string,
+    max: number,
+  ): Promise<PlanningJob | null> {
+    // Atomic budget check + increment in one statement: the `$lt` filter is
+    // what stops concurrent calls overrunning the cap. Documents created
+    // before the field existed have no `tool_calls`; `$lt` against a
+    // missing field does not match, so treat them as 0 explicitly.
+    const updated = await this.runIdQuery(() =>
+      this.model
+        .findOneAndUpdate(
+          {
+            _id: id,
+            status: JobStatus.Gathering,
+            $or: [
+              { tool_calls: { $lt: max } },
+              { tool_calls: { $exists: false } },
+            ],
+          },
+          { $inc: { tool_calls: 1 } },
+          { new: true },
+        )
+        .exec(),
+    );
+    return updated ? this.toDomain(updated) : null;
+  }
+
+  async refundToolCall(id: string): Promise<PlanningJob | null> {
+    const updated = await this.runIdQuery(() =>
+      this.model
+        .findOneAndUpdate(
+          { _id: id, tool_calls: { $gt: 0 } },
+          { $inc: { tool_calls: -1 } },
+          { new: true },
+        )
+        .exec(),
+    );
+    return updated ? this.toDomain(updated) : null;
+  }
+
   /**
    * Runs a query keyed on `_id` and translates a Mongoose `CastError` (a
    * non-ObjectId id string, e.g. from `GET /planning-jobs/abc`) into "not
@@ -284,6 +324,7 @@ export class PlanningJobMongooseRepository implements PlanningJobRepository {
       finishedAt: doc.finished_at,
       planningRetryCount: doc.planning_retry_count ?? 0,
       nextRetryAt: doc.next_retry_at ?? null,
+      toolCalls: doc.tool_calls ?? 0,
       dataChunks: (doc.data_chunks ?? []).map((c) => ({
         sequence: c.sequence,
         provider: c.provider,

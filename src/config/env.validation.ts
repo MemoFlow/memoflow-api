@@ -307,6 +307,39 @@ export class EnvironmentVariables {
   @Min(1)
   CONTEXT_ENGINE_TIMEOUT_MS: number = 10_000;
 
+  // Shared secret the context engine (n8n) sends as `Authorization: Bearer
+  // <key>` to the internal tool-gateway endpoints
+  // (`/internal/context/jobs/:jobId/tools`). Optional so boot never depends
+  // on it: while unset those endpoints answer 503 (closed, not open). A blank
+  // value counts as unset. Min 32 chars when set.
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.trim() || undefined : value,
+  )
+  @IsOptional()
+  @IsString()
+  @MinLength(32)
+  CONTEXT_ENGINE_SERVICE_KEY?: string;
+
+  // Per-job budget of connector tool calls the context engine may make
+  // through the API tool gateway; the next call answers 429.
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  CE_TOOL_CALL_MAX_PER_JOB: number = 50;
+
+  // Output of one tool call is serialized and cut to this many bytes
+  // (response carries `truncated: true`).
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  CE_TOOL_RESULT_MAX_BYTES: number = 20_000;
+
+  // A tool call that takes longer than this many ms answers 504.
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  CE_TOOL_TIMEOUT_MS: number = 20_000;
+
   // Roadmap item 5 (AI layer). Deliberately OPTIONAL — unlike Composio's
   // required vars, a missing key here must never break boot: `AiModule`'s
   // `SUGGESTION_GENERATOR` provider factory and `ContextModule`'s

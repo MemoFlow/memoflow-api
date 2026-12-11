@@ -231,6 +231,36 @@ describe('AuditListener', () => {
     },
   );
 
+  it('records a context tool call with a null user (system actor) and no arguments', async () => {
+    const useCase = makeUseCase();
+    useCase.execute.mockResolvedValue(undefined as never);
+    const listener = new AuditListener(
+      useCase as unknown as RecordAuditEventUseCase,
+    );
+
+    await listener.onContextToolExecuted({
+      jobId: 'job-1',
+      targetUserId: 'user-1',
+      provider: 'github',
+      tool: 'GITHUB_GET_A_REPOSITORY',
+      outcome: 'ok',
+    });
+
+    expect(useCase.execute).toHaveBeenCalledWith({
+      action: 'context.tool_executed',
+      userId: null,
+      metadata: {
+        actor: 'context-engine',
+        jobId: 'job-1',
+        targetUserId: 'user-1',
+        provider: 'github',
+        tool: 'GITHUB_GET_A_REPOSITORY',
+        outcome: 'ok',
+      },
+      ip: null,
+    });
+  });
+
   it('maps auth.login_throttled with a null userId and the email', async () => {
     const useCase = makeUseCase();
     useCase.execute.mockResolvedValue(undefined as never);

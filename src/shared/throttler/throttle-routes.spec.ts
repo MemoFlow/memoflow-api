@@ -2,6 +2,7 @@
    metadata off the method references, never invoking them. */
 import { SuggestionsController } from '../../presentation/ai/suggestions.controller';
 import { AuthController } from '../../presentation/auth/auth.controller';
+import { ContextEngineToolsController } from '../../presentation/context/context-engine-tools.controller';
 import { PlanningJobsController } from '../../presentation/context/planning-jobs.controller';
 
 // The global throttler is skipped under NODE_ENV=test (so the e2e suites aren't
@@ -42,6 +43,14 @@ describe('per-route @Throttle overrides', () => {
       proto.resendVerification,
     ]) {
       expect(limitOf(handler)).toBe(5);
+      expect(ttlOf(handler)).toBe(60_000);
+    }
+  });
+
+  it('gives the internal context-engine tool endpoints their own 120 / minute bucket', () => {
+    const proto = ContextEngineToolsController.prototype;
+    for (const handler of [proto.list, proto.execute]) {
+      expect(limitOf(handler)).toBe(120);
       expect(ttlOf(handler)).toBe(60_000);
     }
   });

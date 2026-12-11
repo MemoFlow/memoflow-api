@@ -25,6 +25,7 @@ export const AUTH_LOGIN_THROTTLED_EVENT = 'auth.login_throttled';
 export const AUTH_LOGOUT_EVENT = 'auth.logout';
 export const AUTH_EMAIL_VERIFIED_EVENT = 'auth.email_verified';
 export const CONNECTOR_REVOKED_EVENT = 'connector.revoked';
+export const CONTEXT_TOOL_EXECUTED_EVENT = 'context.tool_executed';
 export const SUGGESTION_REVIEWED_EVENT = 'suggestion.reviewed';
 export const TEMPLATE_CREATED_EVENT = 'template.created';
 export const TEMPLATE_UPDATED_EVENT = 'template.updated';
@@ -60,6 +61,22 @@ export interface ConnectorRevokedEventPayload {
   userId: string;
   connectionId: string;
   provider: string;
+}
+
+/**
+ * A connector tool call made by the context engine through the API tool
+ * gateway. The actor is the system, not a user — so the audit row's
+ * `user_id` is null and the job owner is `targetUserId` in metadata. Ids and
+ * names only: never the call's arguments or output.
+ */
+export interface ContextToolExecutedEventPayload {
+  jobId: string;
+  /** The job owner whose connected account was read. */
+  targetUserId: string;
+  provider: string;
+  tool: string;
+  /** `ok` | `tool_error` (provider said unsuccessful) | `timeout` | `upstream_error` | `not_allowed` (gateway-side policy rejection) | `internal_error` (unexpected failure). */
+  outcome: string;
 }
 
 export interface SuggestionReviewedEventPayload {

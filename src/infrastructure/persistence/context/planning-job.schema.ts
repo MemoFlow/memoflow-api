@@ -90,6 +90,11 @@ export class PlanningJobOdmEntity {
 
   @Prop({ type: Date, default: null })
   next_retry_at: Date | null;
+
+  // Connector tool calls made by the context engine through the API tool
+  // gateway; capped per job by `CE_TOOL_CALL_MAX_PER_JOB`.
+  @Prop({ type: Number, default: 0 })
+  tool_calls: number;
 }
 
 export type PlanningJobDocument = HydratedDocument<PlanningJobOdmEntity>;

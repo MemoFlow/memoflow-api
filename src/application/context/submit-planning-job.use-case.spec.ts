@@ -35,6 +35,10 @@ class InMemoryPlanningJobRepository implements PlanningJobRepository {
     Promise.reject(new Error('not implemented'));
   claimPlanningRetry = (): Promise<PlanningJob | null> =>
     Promise.reject(new Error('not implemented'));
+  incrementToolCalls = (): Promise<PlanningJob | null> =>
+    Promise.reject(new Error('not implemented'));
+  refundToolCall = (): Promise<PlanningJob | null> =>
+    Promise.reject(new Error('not implemented'));
   private readonly jobs = new Map<string, PlanningJob>();
   private nextId = 1;
 
