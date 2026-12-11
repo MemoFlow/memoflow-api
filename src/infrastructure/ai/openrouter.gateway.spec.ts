@@ -322,6 +322,60 @@ describe('OpenRouterGateway (fake HTTP server)', () => {
     );
   });
 
+  describe('truncation diagnostics', () => {
+    let warn: jest.SpyInstance;
+    beforeEach(() => {
+      warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation();
+    });
+    afterEach(() => warn.mockRestore());
+    const truncMsgs = () =>
+      (warn.mock.calls as unknown[][])
+        .map((c) => String(c[0]))
+        .filter((m) => m.includes('response truncated'));
+
+    it('logs model, max_tokens and token counts incl. reasoning', async () => {
+      handler = (_r, res) =>
+        json(
+          res,
+          200,
+          ok(
+            '{"secret-reply"',
+            {
+              usage: {
+                prompt_tokens: 11,
+                completion_tokens: 22,
+                completion_tokens_details: { reasoning_tokens: 33 },
+              },
+            },
+            'length',
+          ),
+        );
+      expect(await failure(gateway())).toBeInstanceOf(
+        SuggestionGenerationTruncatedError,
+      );
+      const msgs = truncMsgs();
+      expect(msgs.length).toBeGreaterThan(0);
+      expect(msgs[0]).toContain('model=served/model');
+      expect(msgs[0]).toContain('max_tokens=');
+      expect(msgs[0]).toContain('prompt_tokens=11');
+      expect(msgs[0]).toContain('completion_tokens=22');
+      expect(msgs[0]).toContain('reasoning_tokens=33');
+      expect(msgs[0]).not.toContain('secret-reply');
+    });
+
+    it('logs unknown when usage is missing', async () => {
+      handler = (_r, res) =>
+        json(res, 200, ok('{"a"', { usage: undefined }, 'length'));
+      expect(await failure(gateway())).toBeInstanceOf(
+        SuggestionGenerationTruncatedError,
+      );
+      const msg = truncMsgs()[0];
+      expect(msg).toContain('prompt_tokens=unknown');
+      expect(msg).toContain('completion_tokens=unknown');
+      expect(msg).toContain('reasoning_tokens=unknown');
+    });
+  });
+
   it('maps finish_reason content_filter to Refused', async () => {
     handler = (_r, res) => json(res, 200, ok('', {}, 'content_filter'));
     expect(await failure(gateway())).toBeInstanceOf(
