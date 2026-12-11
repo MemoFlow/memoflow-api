@@ -12,18 +12,34 @@ For each planning job, the MemoFlow API publishes a **context-gather request** t
 RabbitMQ queue. Your job:
 
 1. **Consume** the request from `ctx.gather.requests`.
-2. **Gather** context by driving your agent for each connector. Its tools are the API's
-   **tool gateway** (HTTP, `docs/contracts/context-engine.md` §7), authenticated with
-   `CONTEXT_ENGINE_SERVICE_KEY` — you hold **no Composio credentials**.
+2. **Gather** context by driving your agent for each connector, in one of two modes
+   (see "Choosing a mode" below): **direct** (your own Composio credentials) or the
+   optional API **tool gateway** (HTTP, `docs/contracts/context-engine.md` §7).
 3. **Publish** the gathered context back as ordered chunks on `ctx.gather.results`, ending
    with a terminal status.
 
-You never receive provider OAuth tokens — Composio is the vault, and only the API talks
-to it. `composio_account_id` is informational; the API resolves the connection itself.
+You never receive provider OAuth tokens — Composio is the vault. In direct mode you
+resolve each connector's MCP server from `provider` + `composio_account_id`; in gateway
+mode the API resolves the connection itself.
+
+### Choosing a mode
+
+The RabbitMQ contract is identical in both modes. Pick per connector, or switch over
+gradually; nothing forces a migration. Full comparison and trade-offs: "Connector
+access: direct vs gateway" in the contract.
+
+| | Direct mode | Gateway mode (optional) |
+| --- | --- | --- |
+| Composio access | your own key | none: the API holds it |
+| Steps | resolve the MCP server from `provider` + `composio_account_id`, call tools yourself | set `CONTEXT_ENGINE_SERVICE_KEY` on the API and in n8n; `GET /internal/context/jobs/:jobId/tools`, then `POST .../tools/execute` per call |
+| Scoping, read-only, budget, audit | yours to enforce; nothing is enforced or audited by the API | enforced and audited by the API |
+| Cost | none extra | an extra hop per call inside the 2-minute gather timeout |
+
+To roll back from gateway mode, stop calling the endpoints.
 
 ```
 MemoFlow API --publish--> [ctx.gather.requests] --trigger--> n8n workflow
-                                                                 │  gather via API tool gateway
+                                                                 │  gather (direct, or via API tool gateway)
 n8n workflow --publish chunks--> [ctx.gather.results] --consume--> MemoFlow API --WS--> browser
 ```
 
@@ -79,9 +95,10 @@ Request body you'll receive:
 }
 ```
 
-### c. Gather via the tool gateway
+### c. Gather (direct, or via the optional tool gateway)
 - `connectors[]` always has at least one entry: jobs with no active connectors never reach you.
-- `GET /internal/context/jobs/{job_id}/tools` for the job's read-only tool schemas, then
+- **Direct mode:** use your own Composio credentials and MCP servers as before.
+- **Gateway mode:** `GET /internal/context/jobs/{job_id}/tools` for the job's read-only tool schemas, then
   `POST .../tools/execute` with `{ provider, tool, arguments }` per tool call (see §7 of the
   contract for error handling: 409 stop, 429 finish, 403/500/502/504 skip, 400 fix the arguments and do not retry the same input;
   403 means the tool is unknown or not allowed, 502 a provider/Composio failure including a
@@ -146,7 +163,7 @@ Rules:
 - [ ] RabbitMQ reachable (TLS), exchange `context` + both queues + request DLQ declared.
 - [ ] n8n RabbitMQ Trigger on `ctx.gather.requests`, manual ack, prefetch set.
 - [ ] Request bodies validated against the request schema; deduped by `job_id`.
-- [ ] Agent tools are the API tool gateway (bearer key set); no Composio credentials in n8n.
+- [ ] Agent tools use direct Composio access or, in gateway mode, the API tool gateway (bearer key set on both sides).
 - [ ] Result chunks validate against the result schema; `job_id`/`user_id` echoed,
       `schema_version: 1`, persistent, `correlation_id = job_id`.
 - [ ] Ordered `data` chunks + exactly one terminal `status` (`completed`/`failed`).

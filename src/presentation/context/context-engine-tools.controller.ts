@@ -19,9 +19,10 @@ import {
 import { ExecuteJobToolDto } from './dto/execute-job-tool.dto';
 
 /**
- * Internal tool gateway for the context engine (n8n): it keeps orchestrating
- * the gather over RabbitMQ, but every connector tool call goes through here
- * and runs via Composio. Service-key auth (not a user JWT), excluded from
+ * Optional internal tool gateway for the context engine (n8n): it keeps
+ * orchestrating the gather over RabbitMQ and, in gateway mode, sends its
+ * connector tool calls here to run via Composio (in direct mode it calls
+ * Composio itself and never uses these routes). Service-key auth (not a user JWT), excluded from
  * Swagger like other internal routes, and throttled in its own bucket.
  * Error codes: 401 bad key, 403 provider/tool not allowed, 404 unknown job,
  * 409 job not gathering, 429 tool budget used up, 502 provider failed,

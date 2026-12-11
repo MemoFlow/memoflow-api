@@ -151,8 +151,9 @@ Composio and marks it `revoked`.
 When a planning job runs, the worker resolves the user's **active** connectors and
 sends a `{ provider, mcpUrl: null, composioAccountId }` reference per connector
 (built from the local `connector_connections` row, no extra Composio call) to the
-external context engine, which resolves the live MCP server itself from
-provider + `composioAccountId`. This travels as an HTTP POST to `CONTEXT_ENGINE_URL`
+external context engine, which either resolves the live MCP server itself from
+provider + `composioAccountId` (direct mode) or runs its tool calls through the API's
+optional tool gateway (gateway mode). This travels as an HTTP POST to `CONTEXT_ENGINE_URL`
 on the legacy synchronous path, or as the `connectors[]` field of the RabbitMQ
 `ctx.gather.requests` message when `RABBITMQ_URL` is set — see "Planning jobs" below
 for the two transports. See
@@ -222,11 +223,13 @@ event shapes are in Swagger (`/docs`).
 
 ### Internal: context-engine tool gateway
 
-Not for end users and not in Swagger. The context engine (n8n) runs every connector tool
-call through these endpoints, and the API executes them via Composio, so n8n holds no
-Composio credentials. Auth is `Authorization: Bearer <CONTEXT_ENGINE_SERVICE_KEY>` (a user
-JWT is rejected; 503 while the key is unset). Only read-only tools are exposed, and the
-job must be `gathering`. Contract: [`docs/contracts/context-engine.md`](docs/contracts/context-engine.md) §7.
+Not for end users and not in Swagger. **Optional.** In gateway mode the context engine
+(n8n) runs its connector tool calls through these endpoints and the API executes them via
+Composio, so n8n needs no Composio credentials. In direct mode n8n keeps its own Composio
+credentials and never calls them; both modes are supported and the RabbitMQ contract is
+identical. Auth is `Authorization: Bearer <CONTEXT_ENGINE_SERVICE_KEY>` (a user JWT is
+rejected; 503 while the key is unset). Only read-only tools are exposed, and the job must
+be `gathering`, which only happens on the RabbitMQ transport. Contract: [`docs/contracts/context-engine.md`](docs/contracts/context-engine.md) §7.
 
 | Endpoint | What it does |
 | --- | --- |
@@ -250,7 +253,7 @@ Beyond the database connection vars, auth requires:
 | `THROTTLE_LIMIT` | no | `100` | max requests per window under the global rate limit |
 | `CORS_ORIGIN` | no | `*` | frontend origin allowed for cross-origin REST API requests; `*` is dev-only — boot fails on staging/production if it is `*` or blank |
 | `WS_CORS_ORIGIN` | no | `*` | frontend origin allowed to open the planning WebSocket; `*` is dev-only — boot fails on staging/production if it is `*` or blank |
-| `COMPOSIO_API_KEY` | yes | — | authenticates this API to Composio (the OAuth vault for connectors; also runs the context engine's tool calls) |
+| `COMPOSIO_API_KEY` | yes | — | authenticates this API to Composio (the OAuth vault for connectors; also runs the context engine's tool calls when it uses the optional gateway mode) |
 | `COMPOSIO_BASE_URL` | no | — | override the Composio API base URL (defaults to Composio's hosted endpoint) |
 | `COMPOSIO_AUTH_CONFIG_IDS` | yes | — | comma-separated `provider:authConfigId` map, e.g. `trello:ac_...,notion:ac_...` |
 | `COMPOSIO_WEBHOOK_SECRET` | yes | — | HMAC secret used to verify `POST /connectors/webhook` signatures from Composio |

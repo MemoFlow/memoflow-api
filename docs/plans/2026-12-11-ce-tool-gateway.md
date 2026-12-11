@@ -1,5 +1,10 @@
 # Plan: API runs the MCP tool calls, n8n keeps orchestrating context gathering
 
+> **Superseded in part (2026-12-11):** the gateway shipped as **optional**. n8n may keep
+> its own Composio credentials (direct mode) or use these endpoints (gateway mode); see
+> `docs/contracts/context-engine.md` → "Connector access: direct vs gateway". The
+> decision below records the original intent.
+
 ## Context
 
 Today the context engine (CE) is an n8n environment. It consumes `ctx.gather.requests`

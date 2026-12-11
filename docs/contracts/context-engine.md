@@ -11,18 +11,20 @@
 > `RABBITMQ_URL`: unset keeps the legacy synchronous `ContextEngineHttpClient`/stub path
 > active, so no broker is required to boot. Staging and production still need their own
 > `RABBITMQ_URL` provisioned before their first deploys.
-> **Tool gateway (code merged on `feature/ce-tool-gateway`, live switch-over pending):**
-> the CE no longer holds Composio credentials or resolves MCP itself; every connector
-> tool call goes through the API's internal HTTP endpoints (§7). `composio_account_id`
-> in requests is now informational. The RabbitMQ wire contract is unchanged
-> (`schema_version` stays 1).
+> **Two connector-access modes (gateway code on `feature/ce-tool-gateway`, optional):**
+> the CE either holds its own Composio credentials and resolves each connector's MCP
+> server itself (**direct mode**, unchanged and fully supported), or runs every connector
+> tool call through the API's internal HTTP endpoints (**gateway mode**, §7, opt-in). The
+> n8n team chooses, per connector if it likes. The RabbitMQ wire contract is identical
+> in both modes (`schema_version` stays 1). See "Connector access: direct vs gateway".
 > **Audience:** the context-engine (n8n) team and the MemoFlow frontend team.
 > **Machine-readable schemas:** [`context-request.schema.json`](./context-request.schema.json),
 > [`context-result.schema.json`](./context-result.schema.json).
 
 MemoFlow's planning pipeline gathers connector context for a job through an **external
 context engine** (an n8n environment that drives per-connector agents; their tool calls
-run through the API's tool gateway, §7). Because real
+go straight to Composio in direct mode, or through the API's optional tool gateway, §7).
+Because real
 MCP gathering far exceeds a synchronous HTTP timeout, the API↔CE hop is **asynchronous
 over RabbitMQ in both directions**, correlated by `job_id`.
 
@@ -58,6 +60,60 @@ over RabbitMQ in both directions**, correlated by `job_id`.
 The frontend never talks to RabbitMQ or the context engine — it only sees the existing
 REST + WebSocket surface. The API relays result chunks to the browser over the WebSocket
 gateway it already runs.
+
+## Connector access: direct vs gateway
+
+**What the context engine is for.** For a planning job, the CE gathers context from the
+user's connected apps (Trello, Notion, GitHub). The API owns everything else: the job
+record, publishing the request, relaying result chunks to the browser, merging the
+gathered context with the owner's sections and running the planner. Transport
+selection: RabbitMQ (this contract) if `RABBITMQ_URL` is set, else the synchronous
+`ContextEngineHttpClient` if `CONTEXT_ENGINE_URL` is set, else the built-in stub
+gatherer. A job with no active connectors skips the engine entirely and plans from the
+user's own sections.
+
+**Two ways for the CE to reach connector tools.** Both are supported; the n8n team picks.
+
+```
+Direct mode (existing behaviour)
+  n8n agent --(its own Composio key, MCP server from provider + composio_account_id)--> Composio --> provider
+
+Gateway mode (opt-in)
+  n8n agent --HTTP, bearer CONTEXT_ENGINE_SERVICE_KEY--> MemoFlow API --(API's COMPOSIO_API_KEY)--> Composio --> provider
+```
+
+| | Direct mode | Gateway mode |
+| --- | --- | --- |
+| RabbitMQ contract (§1-§4, request/result schemas, `schema_version` 1, chunk rules, timeout) | identical | identical |
+| Who holds Composio access | n8n (its own key) and the API (its own key) | the API only |
+| How tools are found | n8n resolves each connector's MCP server from `provider` + `composio_account_id` | `GET .../tools` returns the schemas |
+| Job and owner scoping | n8n's own responsibility; its key can reach any user's connected account | enforced by the API: only the job's requested, actively connected connectors of the job owner |
+| Read-only policy, per-job budget, output cap, call timeout | not enforced by the API | enforced by the API (§7) |
+| Audit | none on the API side | `context.tool_executed` in `audit_logs` |
+| Gateway endpoints | not used | closed (503) until `CONTEXT_ENGINE_SERVICE_KEY` is set |
+
+`composio_account_id` stays in every request: direct mode uses it to resolve the MCP
+server; gateway mode ignores it (the API looks up the connection itself). The gateway
+endpoints answer only while the job is `gathering`, which is the RabbitMQ path.
+
+**Trade-offs.**
+
+| | Pros | Cons |
+| --- | --- | --- |
+| Gateway mode | One holder of Composio access; per-job owner scoping; guaranteed read-only; budget, timeout and output cap; audit `context.tool_executed`; consistent with the rule that Composio is the only token vault | An extra network hop per call, counted against the 2-minute gather timeout; the API becomes a runtime dependency for gathering and its load grows; the name-based read-only rule may refuse some legitimate read tools; n8n's built-in MCP client nodes cannot be used as-is; new capabilities need an API change and coordinated releases; one shared Composio rate-limit pool |
+| Direct mode | No extra hop; n8n's MCP client nodes work as-is; new tools need no API change; independent releases; gathering does not depend on the API being up for tool calls; n8n's own Composio rate-limit pool | Several holders of Composio access; n8n's key can reach any user's connected account and nothing on the API side scopes it to the job owner; nothing on the API side enforces read-only, a budget or an output cap; calls are not audited |
+
+**Choosing and migrating.** Nothing forces a move. The n8n team may switch per
+connector or all at once, and mixing modes is fine. To adopt gateway mode, set
+`CONTEXT_ENGINE_SERVICE_KEY` (min 32 chars) on the API and the same value in n8n, then
+follow "Adopting gateway mode (optional)" below. To roll back, stop calling the
+endpoints and use direct mode again; no API or queue change is needed.
+
+**Open question.** `CONTEXT_GATHER_TIMEOUT_MS` (default 120000, 2 minutes) bounds the
+whole gather. In gateway mode the per-job budget allows 50 calls at up to 20 s each
+(`CE_TOOL_CALL_MAX_PER_JOB`, `CE_TOOL_TIMEOUT_MS`), far above that window. Decide
+whether to raise the gather timeout, lower the budget or timeout, or rely on the agent
+finishing early.
 
 ## §1 RabbitMQ topology
 
@@ -102,9 +158,10 @@ Body validated by [`context-request.schema.json`](./context-request.schema.json)
   and plans directly from the user's own sections, so no request is published for it.
 - `connectors[]` mirrors the API's `ConnectorMcpReference`
   (`src/domain/connectors/connector-gateway.port.ts`). `mcp_url` is **always `null`**.
-  `composio_account_id` is **informational**: the CE does not resolve an MCP server and
-  holds no Composio credentials — it lists and runs tools through the API (§7), which
-  looks up the connection itself. Only **active** connections are sent.
+  `composio_account_id` is the Composio connected-account id. In direct mode the CE
+  resolves the connector's MCP server from `provider` + `composio_account_id`; in gateway
+  mode (§7) it is not needed, because the API looks up the connection itself. Only
+  **active** connections are sent.
 - **Idempotency:** `job_id` is the dedupe key. A re-published request for a job already
   in flight (BullMQ retry, redelivery) MUST NOT trigger a second gather — the CE keys work
   by `job_id`.
@@ -166,8 +223,9 @@ pending ── publish request ──▶ gathering ── terminal `completed` �
 
 **Context-engine (n8n) team implements:**
 - Consume `ctx.gather.requests` (RabbitMQ trigger), keyed/deduped by `job_id`.
-- Gather context by driving its agents, whose tools are the API's tool gateway (§7) —
-  no Composio credentials, no direct MCP access.
+- Gather context by driving its agents, in either mode: **direct** (its own Composio
+  credentials and MCP servers) or **gateway** (the API's tool gateway, §7, no Composio
+  credentials needed). The mode is the CE team's choice and may differ per connector.
 - Publish ordered `data` chunks then a terminal `status` chunk to `ctx.gather.results`,
   echoing `job_id`/`user_id`, per [`context-result.schema.json`](./context-result.schema.json).
 - `nack`→DLQ on unrecoverable errors; keep processing idempotent.
@@ -198,7 +256,8 @@ pending ── publish request ──▶ gathering ── terminal `completed` �
 
 ## §7 Tool gateway (CE → API, HTTP)
 
-The CE keeps consuming `ctx.gather.requests` and orchestrating its agent, but every
+**Optional — gateway mode only.** Direct mode does not use these endpoints. In gateway
+mode the CE keeps consuming `ctx.gather.requests` and orchestrating its agent, but every
 connector tool call is an HTTP call to the API, which runs it through Composio. The
 endpoints are internal (hidden from Swagger, own throttle bucket of 120 req/min) and are
 not part of the frontend surface.
@@ -281,9 +340,12 @@ refunded; the lookup never answers 504, which is reserved for execute.
 Use-case pre-check rejections (403 before any gateway call) are not audited. Logs carry
 only the error class and status code, never provider error messages, arguments or output.
 
-### Migration notes for the n8n team
+### Adopting gateway mode (optional)
 
-1. Remove the Composio credentials and MCP client nodes from the CE workflows.
+1. Set `CONTEXT_ENGINE_SERVICE_KEY` on the API and in n8n. Per connector or workflow,
+   replace the Composio credentials and MCP client nodes with the gateway calls below;
+   connectors you have not switched keep working in direct mode. To roll back, stop
+   calling the endpoints.
 2. At job start, `GET .../tools` and register the returned schemas as the agent's tools.
 3. On each tool invocation, `POST .../tools/execute`; both calls send the bearer key,
    stored as an n8n credential. Configure the API base URL per environment.

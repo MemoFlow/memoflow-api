@@ -466,11 +466,13 @@ work already flagged as deferred in the sections above, not a numbered feature:
   push wherever `RABBITMQ_URL` is unset — still every environment other than `development`.
   Outstanding: provisioning `RABBITMQ_URL` for staging/production before their
   first deploys.
-- **CE tool gateway — ◐ code + docs done and reviewed (PR to `development`), live n8n switch-over pending**
+- **CE tool gateway — ◐ code + docs done and reviewed (PR to `development`), optional n8n adoption pending**
   (`docs/plans/2026-12-11-ce-tool-gateway.md`, task state in its `.tasks.json`): the API
   runs connector tool calls via Composio behind internal service-key endpoints
-  (`docs/contracts/context-engine.md` §7); n8n keeps orchestrating over RabbitMQ but drops
-  its own Composio credentials. Outstanding:
+  (`docs/contracts/context-engine.md` §7); n8n keeps orchestrating over RabbitMQ and
+  chooses its mode: **direct** (its own Composio credentials, unchanged) or **gateway**
+  (optional, per connector or all at once). The gateway endpoints stay closed (503) until
+  `CONTEXT_ENGINE_SERVICE_KEY` is set. Outstanding, only if n8n opts into gateway mode:
   - Set `CONTEXT_ENGINE_SERVICE_KEY` on dev Render and in n8n.
   - The n8n team rewires its agent tools to the gateway endpoints.
   - Verify at runtime whether Composio emits the `readOnlyHint` tags the read-only policy
