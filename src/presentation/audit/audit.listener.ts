@@ -11,6 +11,7 @@ import {
   AUTH_PASSWORD_RESET_COMPLETED_EVENT,
   AUTH_PASSWORD_RESET_REQUESTED_EVENT,
   CONNECTOR_REVOKED_EVENT,
+  CONTEXT_TOOL_EXECUTED_EVENT,
   PROMPT_ACTIVATED_EVENT,
   PROMPT_CREATED_EVENT,
   SUGGESTION_REVIEWED_EVENT,
@@ -43,6 +44,7 @@ import type {
   AuthLoginThrottledEventPayload,
   TemplateAuditEventPayload,
   ConnectorRevokedEventPayload,
+  ContextToolExecutedEventPayload,
   PromptAuditEventPayload,
   SuggestionReviewedEventPayload,
 } from '../../domain/audit/audit-events';
@@ -139,6 +141,21 @@ export class AuditListener {
     await this.safeRecord(CONNECTOR_REVOKED_EVENT, payload.userId, {
       connectionId: payload.connectionId,
       provider: payload.provider,
+    });
+  }
+
+  /** System actor: `user_id` is null, the job owner is `targetUserId`. */
+  @OnEvent(CONTEXT_TOOL_EXECUTED_EVENT)
+  async onContextToolExecuted(
+    payload: ContextToolExecutedEventPayload,
+  ): Promise<void> {
+    await this.safeRecord(CONTEXT_TOOL_EXECUTED_EVENT, null, {
+      actor: 'context-engine',
+      jobId: payload.jobId,
+      targetUserId: payload.targetUserId,
+      provider: payload.provider,
+      tool: payload.tool,
+      outcome: payload.outcome,
     });
   }
 
