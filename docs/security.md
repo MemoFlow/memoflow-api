@@ -293,8 +293,9 @@ the flow rather than adversarial inputs. Revisit this section once real runs exi
   metadata is), and `result.sources` is reduced to `{ id, type, title }` with unknown
   citations removed. A retrieval error is logged by error name only and the job
   continues without retrieval.
-- **Size limits.** Section text over `AI_MAX_INPUT_CHARS` is rejected with `422` before
-  any provider call, planning prompts are capped at 5000 characters (`400`), and
+- **Size limits.** Section text over `AI_MAX_INPUT_CHARS`, or too long for the action's
+  output budget (capped by `OPENROUTER_MAX_TOKENS`), is rejected with `422` before
+  any quota use or provider call, planning prompts are capped at 5000 characters (`400`), and
   planning context is cut to the limit.
 - **Output validation.** Replies are validated against the expected shape, and a reply
   that echoes the prompt is rejected: `502` for suggestions, a failed job for planning.

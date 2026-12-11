@@ -248,7 +248,7 @@ their first deploys.
   with no AI provider configured. New optional env vars in `env.validation.ts` +
   `.env.example`: `OPENROUTER_API_KEY` (unset = both fallbacks), `OPENROUTER_MODEL`
   (default `openrouter/free`), `OPENROUTER_FALLBACK_MODELS`, `OPENROUTER_MAX_TOKENS`
-  (default `4096`), `OPENROUTER_TIMEOUT_MS` (default `60000`), `OPENROUTER_BASE_URL`.
+  (default `16384` since the output-budget fix; was `4096`), `OPENROUTER_TIMEOUT_MS` (default `60000`), `OPENROUTER_BASE_URL`.
   `AiModule` exports `LLM_GATEWAY` so `ContextModule` shares one gateway instance
   rather than constructing a second. Provider 5xx and timeouts surface as 503.
 - Prompts: the v2 prompts for `suggestion`, `rewrite`, `summarize`, `expand` and
@@ -290,7 +290,7 @@ limits, guardrails, caching and AI data consent.
   `ai_suggestions` and `planning_jobs` and returned in their responses.
 - **Slice 3, guardrails — ✅ done.** Secrets are redacted best effort and untrusted tags neutralised before
   text reaches the model; stored originals are unchanged. `AI_MAX_INPUT_CHARS` (default 40000) gives 422 on
-  over-limit sections, the planning prompt is capped at 5000 characters (400) and planning context is cut to
+  over-limit sections (suggestions also get a per-action output budget below the `OPENROUTER_MAX_TOKENS` ceiling, with a 422 when the section cannot fit it), the planning prompt is capped at 5000 characters (400) and planning context is cut to
   the limit. Output is validated and rejected if it echoes the prompt (502 for suggestions, failed job for
   planning). Clients get fixed error messages. `OPENROUTER_MAX_RETRIES` (default 1, 0 to 3) adds
   conservative retries sharing one deadline.

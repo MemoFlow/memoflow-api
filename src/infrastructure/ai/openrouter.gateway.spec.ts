@@ -223,10 +223,22 @@ describe('OpenRouterGateway (fake HTTP server)', () => {
     });
   });
 
-  it('lets a per-call maxTokens override the configured default', async () => {
+  it('lets a per-call maxTokens lower the configured ceiling', async () => {
     handler = (_r, res) => json(res, 200, ok('{}'));
     await gateway().complete({ ...REQUEST, maxTokens: 5 });
     expect(captured[0].body.max_tokens).toBe(5);
+  });
+
+  it('clamps a per-call maxTokens to OPENROUTER_MAX_TOKENS', async () => {
+    handler = (_r, res) => json(res, 200, ok('{}'));
+    await gateway().complete({ ...REQUEST, maxTokens: 99999 });
+    expect(captured[0].body.max_tokens).toBe(777);
+  });
+
+  it('defaults the ceiling to 16384 when unconfigured', async () => {
+    handler = (_r, res) => json(res, 200, ok('{}'));
+    await gateway({ OPENROUTER_MAX_TOKENS: undefined }).complete(REQUEST);
+    expect(captured[0].body.max_tokens).toBe(16384);
   });
 
   it('sends a models array when fallbacks are configured', async () => {
@@ -356,7 +368,7 @@ describe('OpenRouterGateway (fake HTTP server)', () => {
       const msgs = truncMsgs();
       expect(msgs.length).toBeGreaterThan(0);
       expect(msgs[0]).toContain('model=served/model');
-      expect(msgs[0]).toContain('max_tokens=');
+      expect(msgs[0]).toContain('max_tokens=777');
       expect(msgs[0]).toContain('prompt_tokens=11');
       expect(msgs[0]).toContain('completion_tokens=22');
       expect(msgs[0]).toContain('reasoning_tokens=33');

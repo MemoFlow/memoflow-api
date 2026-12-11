@@ -47,6 +47,7 @@ export class GatewaySuggestionGenerator implements SuggestionGenerator {
     const completion = await this.gateway.complete({
       system: input.system,
       user: input.user,
+      maxTokens: input.maxOutputTokens,
       jsonSchema: {
         name: 'suggestion',
         schema: SUGGESTION_OUTPUT_SCHEMA,

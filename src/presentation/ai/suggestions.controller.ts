@@ -60,7 +60,7 @@ export class SuggestionsController {
   @ApiResponse({
     status: 422,
     description:
-      'Section text exceeds the AI input limit (AI_MAX_INPUT_CHARS), or the model refused to answer',
+      'Section text exceeds the AI input limit (AI_MAX_INPUT_CHARS), is too long for the requested action (output budget), or the model refused to answer',
   })
   @ApiResponse({
     status: 429,

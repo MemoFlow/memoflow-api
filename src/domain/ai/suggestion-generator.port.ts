@@ -15,6 +15,8 @@ export interface GenerateSuggestionInput {
   userId: string;
   /** True for admins: no daily AI quota, so no reservation is made. */
   quotaExempt?: boolean;
+  /** Output-token budget for this call; the adapter may clamp it. */
+  maxOutputTokens?: number;
 }
 
 export interface GenerateSuggestionOutput {

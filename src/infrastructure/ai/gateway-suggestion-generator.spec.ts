@@ -58,6 +58,20 @@ describe('GatewaySuggestionGenerator', () => {
     );
   });
 
+  it('forwards maxOutputTokens as maxTokens', async () => {
+    const complete = jest
+      .fn()
+      .mockResolvedValue(completion({ suggested_text: 'x' }));
+    const generator = new GatewaySuggestionGenerator(
+      makeGateway(complete),
+      new FakeAiQuota(),
+    );
+    await generator.generate({ ...input, maxOutputTokens: 9000 });
+    expect(complete).toHaveBeenCalledWith(
+      expect.objectContaining({ maxTokens: 9000 }),
+    );
+  });
+
   it('reports availability from the gateway', () => {
     expect(
       new GatewaySuggestionGenerator(

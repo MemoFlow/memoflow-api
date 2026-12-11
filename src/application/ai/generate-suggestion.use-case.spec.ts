@@ -194,6 +194,7 @@ describe('GenerateSuggestionUseCase', () => {
     documents?: Document[];
     prompts?: Prompt[];
     maxInputChars?: number;
+    maxOutputTokens?: number;
     cache?: FakeAiResponseCache;
   }) {
     const sectionRepository = new InMemorySectionRepository(opts.sections);
@@ -210,6 +211,7 @@ describe('GenerateSuggestionUseCase', () => {
       generator,
       cache,
       opts.maxInputChars,
+      opts.maxOutputTokens,
     );
     return {
       useCase,
@@ -669,6 +671,45 @@ describe('GenerateSuggestionUseCase', () => {
         'Section text is too long for AI processing (maximum 10 characters)',
       );
       expect(generator.calls).toHaveLength(0);
+    });
+
+    it('422s when too long for the action output budget, before generator and cache', async () => {
+      const { useCase, generator, cache } = build({
+        sections: [makeSection({ content: 'x'.repeat(6145) })],
+        documents: [makeDocument()],
+        prompts: [makePrompt()],
+        maxOutputTokens: 4096,
+      });
+
+      const err = await run(useCase).catch((e: unknown) => e);
+
+      expect(err).toBeInstanceOf(UnprocessableEntityException);
+      // (4096 - 1024) / 1.5 * 3 = 6144 chars is the longest that fits.
+      expect((err as Error).message).toBe(
+        'Section text is too long for the "suggestion" AI action (maximum 6144 characters)',
+      );
+      expect(generator.calls).toHaveLength(0);
+      expect(cache.gets).toHaveLength(0);
+    });
+
+    it('passes the computed output budget to the generator', async () => {
+      const { useCase, generator } = setup('x'.repeat(300));
+      await run(useCase);
+      expect(generator.calls[0].maxOutputTokens).toBe(4096);
+    });
+
+    it('input limit 422 wins when content exceeds it', async () => {
+      const { useCase } = build({
+        sections: [makeSection({ content: 'x'.repeat(30000) })],
+        documents: [makeDocument()],
+        prompts: [makePrompt()],
+        maxInputChars: 100,
+        maxOutputTokens: 4096,
+      });
+      const err = await run(useCase).catch((e: unknown) => e);
+      expect((err as Error).message).toBe(
+        'Section text is too long for AI processing (maximum 100 characters)',
+      );
     });
 
     it('accepts text exactly at the limit', async () => {

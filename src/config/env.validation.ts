@@ -328,10 +328,12 @@ export class EnvironmentVariables {
   @IsString()
   OPENROUTER_FALLBACK_MODELS?: string;
 
+  // Max output tokens of any single LLM call. Per-request budgets for
+  // suggestions are computed below this ceiling; planning uses it directly.
   @IsOptional()
   @IsInt()
   @Min(1)
-  OPENROUTER_MAX_TOKENS: number = 4096;
+  OPENROUTER_MAX_TOKENS: number = 16384;
 
   // Per-request abort timeout so a hung provider can't stall a request.
   @IsOptional()

@@ -16,7 +16,7 @@ import {
 
 const DEFAULT_BASE_URL = 'https://openrouter.ai/api/v1';
 const DEFAULT_MODEL = 'openrouter/free';
-const DEFAULT_MAX_TOKENS = 4096;
+const DEFAULT_MAX_TOKENS = 16384;
 const DEFAULT_TIMEOUT_MS = 60_000;
 const DEFAULT_MAX_RETRIES = 1;
 /** Longest Retry-After (seconds) worth waiting for on a 429. */
@@ -272,10 +272,9 @@ export class OpenRouterGateway implements LlmGateway {
     const fallbacks = parseModelList(
       this.config.get<string>('OPENROUTER_FALLBACK_MODELS'),
     );
-    const maxTokens =
-      request.maxTokens ??
-      this.config.get<number>('OPENROUTER_MAX_TOKENS') ??
-      DEFAULT_MAX_TOKENS;
+    const ceiling =
+      this.config.get<number>('OPENROUTER_MAX_TOKENS') ?? DEFAULT_MAX_TOKENS;
+    const maxTokens = Math.min(request.maxTokens ?? ceiling, ceiling);
 
     const signal = AbortSignal.timeout(Math.max(1, deadline - Date.now()));
     const body: Record<string, unknown> = {
