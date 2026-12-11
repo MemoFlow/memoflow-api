@@ -49,6 +49,7 @@ interface ChatResponseBody {
     prompt_tokens?: unknown;
     completion_tokens?: unknown;
     total_tokens?: unknown;
+    completion_tokens_details?: { reasoning_tokens?: unknown };
   };
 }
 
@@ -365,6 +366,11 @@ export class OpenRouterGateway implements LlmGateway {
     const resolvedModel =
       typeof parsed.model === 'string' && parsed.model ? parsed.model : model;
     if (finishReason === 'length') {
+      const u = parsed.usage;
+      const show = (v: unknown): string => String(finiteNumber(v) ?? 'unknown');
+      this.logger.warn(
+        `OpenRouter response truncated (model=${resolvedModel}, max_tokens=${maxTokens}, prompt_tokens=${show(u?.prompt_tokens)}, completion_tokens=${show(u?.completion_tokens)}, reasoning_tokens=${show(u?.completion_tokens_details?.reasoning_tokens)})`,
+      );
       throw new SuggestionGenerationTruncatedError();
     }
     if (finishReason === 'content_filter') {
@@ -465,10 +471,13 @@ function toStatus(code: unknown): number | undefined {
   return typeof n === 'number' && Number.isFinite(n) ? n : undefined;
 }
 
+function finiteNumber(v: unknown): number | undefined {
+  return typeof v === 'number' && Number.isFinite(v) ? v : undefined;
+}
+
 function toUsage(usage: ChatResponseBody['usage']): LlmUsage | undefined {
   if (!usage) return undefined;
-  const num = (v: unknown): number | undefined =>
-    typeof v === 'number' && Number.isFinite(v) ? v : undefined;
+  const num = finiteNumber;
   const result: LlmUsage = {
     promptTokens: num(usage.prompt_tokens),
     completionTokens: num(usage.completion_tokens),
