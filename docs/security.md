@@ -491,10 +491,18 @@ high or critical `npm audit` advisory unless that advisory's GHSA id is listed i
 `.github/audit-allowlist.json` with a reason and an `expires` date; an expired entry fails
 too, and entries that no longer match are reported as stale.
 
-Current exception (expires 2026-12-20): three mongoose advisories. The fixed mongoose
-(9.12) needs a MongoDB driver that hangs the Jest e2e suites
-([mongodb-memory-server#1026](https://github.com/typegoose/mongodb-memory-server/issues/1026)),
-so mongoose stays pinned `~9.7.0` until that is resolved or e2e moves off the in-memory server.
+Current exceptions (all expire 2027-01-11): six advisories, all blocked by the same pin.
+The fixed mongoose (9.13+, MongoDB driver 7.9+) hangs the Jest e2e suites
+([mongodb-memory-server#1026](https://github.com/typegoose/mongodb-memory-server/issues/1026),
+re-verified 2026-12-11 with mongoose 9.13.4 and mongodb-memory-server 12.0.0), so mongoose
+stays pinned `~9.7.0` until that is resolved or e2e moves off the in-memory server.
+
+| advisory | package |
+| --- | --- |
+| GHSA-gg4r-jv3p-qx3c, GHSA-pcrw-h46h-c93h, GHSA-8332-j7wj-wjw4, GHSA-xfcm-rmv3-crmq | mongoose |
+| GHSA-qmhq-mh7j-xr7c, GHSA-77w5-j825-v4qm | mongodb (driver) |
+
+The `cross-spawn`, `engine.io` and `ws` advisories are fixed through npm `overrides` in `package.json`, not allowlisted.
 
 ## Related docs
 

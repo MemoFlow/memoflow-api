@@ -2,19 +2,37 @@
   {
     "id": "GHSA-gg4r-jv3p-qx3c",
     "package": "mongoose",
-    "reason": "mongoose 9.12 needs driver ~7.8 which breaks Jest e2e (mongodb-memory-server#1026); code uses no discriminators, sanitizeFilter, virtual() or countDocuments-with-sanitizeFilter; residual exposure is planning_jobs free-form payloads from the internal authenticated broker; remove when mongoose can be bumped.",
-    "expires": "2026-12-20"
+    "reason": "Fixed only in mongoose >=9.13 / mongodb driver >=7.9; blocked by the mongoose ~9.7.0 pin (driver >=7.6 breaks Jest e2e: typegoose/mongodb-memory-server#1026, re-verified 2026-12-11). See docs/security.md#dependency-audit.",
+    "expires": "2027-01-11"
   },
   {
     "id": "GHSA-pcrw-h46h-c93h",
     "package": "mongoose",
-    "reason": "mongoose 9.12 needs driver ~7.8 which breaks Jest e2e (mongodb-memory-server#1026); code uses no discriminators, sanitizeFilter, virtual() or countDocuments-with-sanitizeFilter; residual exposure is planning_jobs free-form payloads from the internal authenticated broker; remove when mongoose can be bumped.",
-    "expires": "2026-12-20"
+    "reason": "Fixed only in mongoose >=9.13 / mongodb driver >=7.9; blocked by the mongoose ~9.7.0 pin (driver >=7.6 breaks Jest e2e: typegoose/mongodb-memory-server#1026, re-verified 2026-12-11). See docs/security.md#dependency-audit.",
+    "expires": "2027-01-11"
   },
   {
     "id": "GHSA-8332-j7wj-wjw4",
     "package": "mongoose",
-    "reason": "mongoose 9.12 needs driver ~7.8 which breaks Jest e2e (mongodb-memory-server#1026); code uses no discriminators, sanitizeFilter, virtual() or countDocuments-with-sanitizeFilter; residual exposure is planning_jobs free-form payloads from the internal authenticated broker; remove when mongoose can be bumped.",
-    "expires": "2026-12-20"
+    "reason": "Fixed only in mongoose >=9.13 / mongodb driver >=7.9; blocked by the mongoose ~9.7.0 pin (driver >=7.6 breaks Jest e2e: typegoose/mongodb-memory-server#1026, re-verified 2026-12-11). See docs/security.md#dependency-audit.",
+    "expires": "2027-01-11"
+  },
+  {
+    "id": "GHSA-xfcm-rmv3-crmq",
+    "package": "mongoose",
+    "reason": "Fixed only in mongoose >=9.13 / mongodb driver >=7.9; blocked by the mongoose ~9.7.0 pin (driver >=7.6 breaks Jest e2e: typegoose/mongodb-memory-server#1026, re-verified 2026-12-11). See docs/security.md#dependency-audit.",
+    "expires": "2027-01-11"
+  },
+  {
+    "id": "GHSA-qmhq-mh7j-xr7c",
+    "package": "mongodb",
+    "reason": "Fixed only in mongoose >=9.13 / mongodb driver >=7.9; blocked by the mongoose ~9.7.0 pin (driver >=7.6 breaks Jest e2e: typegoose/mongodb-memory-server#1026, re-verified 2026-12-11). See docs/security.md#dependency-audit.",
+    "expires": "2027-01-11"
+  },
+  {
+    "id": "GHSA-77w5-j825-v4qm",
+    "package": "mongodb",
+    "reason": "Fixed only in mongoose >=9.13 / mongodb driver >=7.9; blocked by the mongoose ~9.7.0 pin (driver >=7.6 breaks Jest e2e: typegoose/mongodb-memory-server#1026, re-verified 2026-12-11). See docs/security.md#dependency-audit.",
+    "expires": "2027-01-11"
   }
 ]
