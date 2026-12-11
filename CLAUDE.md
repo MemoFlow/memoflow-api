@@ -85,10 +85,21 @@ feature or endpoint:
    APPROVE gate is hook-enforced**: the `PreToolUse` hook
    `.claude/hooks/pre-commit-review-gate.py` blocks the `/commit` apply step until
    the current `git diff HEAD` has been approved. After `code-reviewer` returns
-   APPROVE, record it so the gate opens:
+   APPROVE, record it so the gate opens — run it inside the checkout or git
+   worktree being committed (each worktree has its own git-dir and marker):
    `git diff HEAD | sha256sum | cut -d' ' -f1 > "$(git rev-parse --git-dir)/code-review-ok"`.
+   The gate checks the repository the commit runs in, and accepts only one
+   command shape: `cd <dir> && python3 <path>/commit_helper.py [--repo <dir>]
+   [--plan-file <file>] apply ...`, steps joined by `&&` or `;` only, `<dir>`
+   absolute or starting with `./`, `../` or `~`. Any other command that names
+   `commit_helper.py` and could run `apply` (subshells, pipes, `||`, `&`,
+   `$VAR`, `if`/`{ }`, redirections, unknown or abbreviated helper options) is
+   denied rather than guessed at. It is a guardrail for the standard `/commit`
+   invocation, not adversarial-proof: a command that hides the helper's name
+   (a glob or a variable-built path) is not detected.
    Any further edit changes the diff hash and re-arms the gate. Deliberate bypass:
-   prefix the commit with `SKIP_CODE_REVIEW=1`.
+   put `SKIP_CODE_REVIEW=1` directly in front of the helper command. Tests:
+   `python3 .claude/hooks/test_pre_commit_review_gate.py`.
 5. **CI/CD** (`devops`) — pipeline or deployment changes, as their own step.
 
 ### Parallelism rules
