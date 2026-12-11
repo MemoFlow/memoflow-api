@@ -41,6 +41,11 @@ import {
   AI_MAX_INPUT_CHARS,
   DEFAULT_AI_MAX_INPUT_CHARS,
 } from './max-input-chars.token';
+import {
+  AI_MAX_OUTPUT_TOKENS,
+  DEFAULT_AI_MAX_OUTPUT_TOKENS,
+} from './max-output-tokens.token';
+import { outputBudget } from './output-budget';
 import { quotaHttpException } from './ai-quota-http';
 import { assertSectionOwnedByUser } from './section-access';
 import { suggestionCacheKey } from './suggestion-cache-key';
@@ -72,6 +77,8 @@ export interface GenerateSuggestionInput {
  *    (the same message when the prompt is internal, e.g. `planning`, so a
  *    client can't tell it exists);
  * 3. the generator must be available (an API key configured) — 503;
+ *    the section must fit the input limit and the action's output budget
+ *    (whole-text actions return the full text) — 422, before any quota use;
  * 4. the actual generation call is wrapped so typed provider errors map to
  *    the right HTTP status (422 refusal, 502 truncated/other provider
  *    failure, 503 rate-limited/unavailable) instead of a bare 500; a spent
@@ -101,6 +108,9 @@ export class GenerateSuggestionUseCase {
     @Optional()
     @Inject(AI_MAX_INPUT_CHARS)
     private readonly maxInputChars: number = DEFAULT_AI_MAX_INPUT_CHARS,
+    @Optional()
+    @Inject(AI_MAX_OUTPUT_TOKENS)
+    private readonly maxOutputTokens: number = DEFAULT_AI_MAX_OUTPUT_TOKENS,
   ) {}
 
   async execute(input: GenerateSuggestionInput): Promise<AiSuggestion> {
@@ -127,6 +137,20 @@ export class GenerateSuggestionUseCase {
     if (section.content.length > this.maxInputChars) {
       throw new UnprocessableEntityException(
         `Section text is too long for AI processing (maximum ${this.maxInputChars} characters)`,
+      );
+    }
+
+    // Whole-text actions must return the section inside the JSON reply, so
+    // the output budget bounds the input per action. Checked before any
+    // quota or provider spend.
+    const budget = outputBudget(
+      input.featureType,
+      section.content.length,
+      this.maxOutputTokens,
+    );
+    if (!budget.fits) {
+      throw new UnprocessableEntityException(
+        `Section text is too long for the "${input.featureType}" AI action (maximum ${Math.min(budget.maxContentChars, this.maxInputChars)} characters)`,
       );
     }
 
@@ -189,6 +213,7 @@ export class GenerateSuggestionUseCase {
           featureType: input.featureType,
           userId: input.userId,
           quotaExempt: input.isAdmin === true,
+          maxOutputTokens: budget.maxTokens,
         });
         this.assertValidOutput(generated.suggestedText, {
           nonce,

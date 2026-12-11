@@ -11,6 +11,10 @@ import {
   AI_MAX_INPUT_CHARS,
   DEFAULT_AI_MAX_INPUT_CHARS,
 } from './application/ai/max-input-chars.token';
+import {
+  AI_MAX_OUTPUT_TOKENS,
+  DEFAULT_AI_MAX_OUTPUT_TOKENS,
+} from './application/ai/max-output-tokens.token';
 import { AI_QUOTA, AiQuota } from './domain/ai/ai-quota.port';
 import { AI_RESPONSE_CACHE } from './domain/ai/ai-response-cache.port';
 import { AI_SUGGESTION_REPOSITORY } from './domain/ai/ai-suggestion.repository';
@@ -56,6 +60,13 @@ export function suggestionGeneratorFactory(
 /** Resolves `AI_MAX_INPUT_CHARS` with its documented default. */
 export function aiMaxInputCharsFactory(config: ConfigService): number {
   return config.get<number>('AI_MAX_INPUT_CHARS') ?? DEFAULT_AI_MAX_INPUT_CHARS;
+}
+
+/** Resolves the output-token ceiling from `OPENROUTER_MAX_TOKENS`. */
+export function aiMaxOutputTokensFactory(config: ConfigService): number {
+  return (
+    config.get<number>('OPENROUTER_MAX_TOKENS') ?? DEFAULT_AI_MAX_OUTPUT_TOKENS
+  );
 }
 
 /**
@@ -106,6 +117,11 @@ export function aiMaxInputCharsFactory(config: ConfigService): number {
       provide: AI_MAX_INPUT_CHARS,
       inject: [ConfigService],
       useFactory: aiMaxInputCharsFactory,
+    },
+    {
+      provide: AI_MAX_OUTPUT_TOKENS,
+      inject: [ConfigService],
+      useFactory: aiMaxOutputTokensFactory,
     },
     GenerateSuggestionUseCase,
     ListSuggestionsUseCase,
